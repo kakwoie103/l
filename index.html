@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>학교 출석 체크</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --text: #172033;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --danger: #dc2626;
+      --good: #16a34a;
+      --warn: #f59e0b;
+      --shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top left, #dbeafe 0, transparent 38%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 38px 18px 20px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .title-card, .status-card, .panel {
+      background: rgba(255,255,255,0.9);
+      border: 1px solid rgba(255,255,255,0.75);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .title-card { padding: 28px; }
+    .status-card { padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+
+    h1 { margin: 0; font-size: clamp(30px, 5vw, 54px); letter-spacing: -0.05em; line-height: 1.05; }
+    .subtitle { margin: 14px 0 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .badge { padding: 8px 11px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 13px; font-weight: 700; }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 18px 44px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 18px 0;
+    }
+
+    .tab-btn, button {
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: 0.15s ease;
+      font-size: 15px;
+    }
+
+    .tab-btn { background: #e5e7eb; color: #374151; }
+    .tab-btn.active { background: var(--primary); color: white; }
+    button.primary { background: var(--primary); color: white; }
+    button.primary:hover { background: var(--primary-dark); transform: translateY(-1px); }
+    button.ghost { background: #eef2ff; color: var(--primary); }
+    button.danger { background: #fee2e2; color: var(--danger); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; transform: none !important; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .panel { padding: 22px; }
+    .panel h2 { margin: 0 0 14px; font-size: 24px; letter-spacing: -0.03em; }
+    .panel p.help { margin: 0 0 18px; color: var(--muted); line-height: 1.65; }
+
+    label { display: block; font-weight: 800; margin: 14px 0 7px; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 13px 14px;
+      font-size: 16px;
+      background: white;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12); }
+    textarea { min-height: 88px; resize: vertical; }
+
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+
+    .hidden { display: none !important; }
+    .message { margin-top: 14px; padding: 14px; border-radius: 16px; font-weight: 800; line-height: 1.5; }
+    .message.ok { background: #dcfce7; color: #166534; }
+    .message.err { background: #fee2e2; color: #991b1b; }
+    .message.info { background: #dbeafe; color: #1e40af; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+    .stat { background: #f8fafc; border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+    .stat b { display: block; font-size: 28px; letter-spacing: -0.04em; }
+    .stat span { color: var(--muted); font-weight: 700; font-size: 13px; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: white; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 12px 10px; vertical-align: middle; }
+    th { background: #f8fafc; color: #475569; font-size: 13px; }
+    tr:last-child td { border-bottom: 0; }
+    .status-pill { display: inline-block; padding: 6px 9px; border-radius: 999px; font-weight: 900; font-size: 12px; }
+    .present { background: #dcfce7; color: #166534; }
+    .late { background: #fef3c7; color: #92400e; }
+    .absent { background: #fee2e2; color: #991b1b; }
+    .muted { color: var(--muted); }
+    .small { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 8px; }
+
+    .setup-warning {
+      border: 1px dashed #f59e0b;
+      background: #fffbeb;
+      color: #92400e;
+      padding: 14px;
+      border-radius: 16px;
+      margin-bottom: 14px;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 820px) {
+      .hero, .grid, .row { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr; }
+      header { padding-top: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <section class="hero">
+      <div class="title-card">
+        <h1>학교 출석 체크 사이트</h1>
+        <p class="subtitle">학생은 이름과 학번으로 출석하고, 선생님은 관리자 PIN으로 오늘 출석 명단을 확인하고 CSV로 저장할 수 있습니다.</p>
+        <div class="badge-row">
+          <span class="badge">Supabase DB</span>
+          <span class="badge">GitHub 저장</span>
+          <span class="badge">Vercel 배포</span>
+          <span class="badge">Vercel 환경변수</span>
+        </div>
+      </div>
+      <div class="status-card">
+        <div>
+          <b>현재 설정</b>
+          <p id="currentConfig" class="subtitle">Supabase 연결 정보를 입력해야 합니다.</p>
+        </div>
+        <button class="ghost" onclick="showTab('settings')">설정하러 가기</button>
+      </div>
+    </section>
+  </header>
+
+  <main>
+    <nav class="tabs">
+      <button id="tab-student" class="tab-btn active" onclick="showTab('student')">학생 출석</button>
+      <button id="tab-admin" class="tab-btn" onclick="showTab('admin')">관리자</button>
+      <button id="tab-settings" class="tab-btn" onclick="showTab('settings')">Supabase 설정</button>
+    </nav>
+
+    <section id="student" class="grid">
+      <div class="panel">
+        <h2>출석하기</h2>
+        <p class="help">학번과 이름을 입력한 뒤 출석 버튼을 누르세요. 같은 날짜·같은 학번은 중복 저장되지 않고 최신 정보로 갱신됩니다.</p>
+        <div id="studentSetupWarning" class="setup-warning hidden">먼저 Supabase 설정을 완료해야 출석할 수 있습니다.</div>
+
+        <label for="studentId">학번</label>
+        <input id="studentId" autocomplete="off" placeholder="예: 20517" />
+
+        <label for="studentName">이름</label>
+        <input id="studentName" autocomplete="name" placeholder="예: 홍길동" />
+
+        <label for="studentNote">비고 선택</label>
+        <select id="studentNote">
+          <option value="">비고 없음</option>
+          <option value="교실 도착">교실 도착</option>
+          <option value="온라인 확인">온라인 확인</option>
+          <option value="선생님 확인 필요">선생님 확인 필요</option>
+        </select>
+
+        <div class="actions">
+          <button id="checkinBtn" class="primary" onclick="checkIn()">출석 체크</button>
+          <button class="ghost" onclick="clearStudentForm()">입력 초기화</button>
+        </div>
+        <div id="studentMessage"></div>
+      </div>
+
+      <div class="panel">
+        <h2>안내</h2>
+        <p class="help">출석 시각은 Supabase 서버 기준으로 저장됩니다. 날짜는 한국 시간 기준으로 계산되도록 SQL 함수에 설정되어 있습니다.</p>
+        <div class="stats">
+          <div class="stat"><b>1</b><span>학생 입력</span></div>
+          <div class="stat"><b>2</b><span>Supabase 저장</span></div>
+          <div class="stat"><b>3</b><span>관리자 확인</span></div>
+        </div>
+        <p class="small">개인정보가 들어가는 실제 학교 운영용이라면 Supabase Auth 로그인과 더 엄격한 권한 설정을 추가하는 것을 권장합니다.</p>
+      </div>
+    </section>
+
+    <section id="admin" class="hidden">
+      <div class="panel">
+        <h2>관리자 출석 현황</h2>
+        <p class="help">관리자 PIN을 입력하고 날짜를 선택하면 해당 날짜의 출석 기록을 볼 수 있습니다.</p>
+        <div id="adminSetupWarning" class="setup-warning hidden">먼저 Supabase 설정을 완료해야 관리자 기능을 사용할 수 있습니다.</div>
+
+        <div class="row">
+          <div>
+            <label for="adminPin">관리자 PIN</label>
+            <input id="adminPin" type="password" placeholder="예: 1234" />
+          </div>
+          <div>
+            <label for="attendanceDate">조회 날짜</label>
+            <input id="attendanceDate" type="date" />
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="primary" onclick="loadAttendance()">출석 목록 불러오기</button>
+          <button class="ghost" onclick="exportCSV()">CSV 저장</button>
+          <button class="ghost" onclick="print()">인쇄</button>
+        </div>
+        <div id="adminMessage"></div>
+
+        <div class="stats">
+          <div class="stat"><b id="totalCount">0</b><span>전체 기록</span></div>
+          <div class="stat"><b id="presentCount">0</b><span>출석</span></div>
+          <div class="stat"><b id="lateCount">0</b><span>지각</span></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>번호</th>
+                <th>학번</th>
+                <th>이름</th>
+                <th>상태</th>
+                <th>출석 시각</th>
+                <th>비고</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="attendanceBody">
+              <tr><td colspan="7" class="muted">아직 불러온 출석 기록이 없습니다.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings" class="hidden grid">
+      <div class="panel">
+        <h2>Supabase 연결 설정</h2>
+        <p class="help">Vercel 환경변수에 Supabase 값을 넣으면 사이트가 자동으로 불러옵니다. 아래 입력칸은 로컬 테스트나 임시 설정용입니다.</p>
+
+        <div id="vercelConfigStatus" class="setup-warning">Vercel 환경변수를 확인하는 중입니다.</div>
+
+        <label for="supabaseUrl">Supabase Project URL</label>
+        <input id="supabaseUrl" placeholder="https://xxxxx.supabase.co" />
+
+        <label for="supabaseAnonKey">Supabase anon public key</label>
+        <textarea id="supabaseAnonKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." spellcheck="false"></textarea>
+
+        <label for="classCode">반 코드</label>
+        <input id="classCode" placeholder="예: demo-class" />
+
+        <div class="actions">
+          <button id="saveSettingsBtn" class="primary" onclick="saveSettings()">브라우저에 임시 저장</button>
+          <button id="resetSettingsBtn" class="danger" onclick="resetSettings()">임시 설정 삭제</button>
+        </div>
+        <div id="settingsMessage"></div>
+      </div>
+
+      <div class="panel">
+        <h2>배포 순서</h2>
+        <p class="small">
+          1. Supabase에서 새 프로젝트를 만듭니다.<br />
+          2. 아래 SQL을 복사해서 Supabase SQL Editor에서 실행합니다.<br />
+          3. GitHub 저장소에 <code>index.html</code>, <code>api/config.js</code>, <code>vercel.json</code>을 올립니다.<br />
+          4. Vercel 프로젝트의 Environment Variables에 <code>SUPABASE_URL</code>, <code>SUPABASE_ANON_KEY</code>, <code>CLASS_CODE</code>를 추가합니다.<br />
+          5. Vercel에서 다시 Deploy 하면 사이트가 자동으로 설정을 불러옵니다.
+        </p>
+        <p class="small">기본 반 코드는 <code>demo-class</code>, 기본 관리자 PIN은 <code>1234</code>입니다. 실제 사용 전 SQL 안의 값을 반드시 바꾸세요.</p>
+        <div class="actions">
+          <button class="ghost" onclick="copySetupSql()">Supabase SQL 복사</button>
+        </div>
+        <textarea id="setupSql" spellcheck="false" readonly style="min-height: 260px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; white-space: pre;">-- 학교 출석 체크 사이트용 Supabase SQL
+-- Supabase Dashboard &gt; SQL Editor에서 전체 실행하세요.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.class_settings (
+  class_code text primary key,
+  class_name text not null default &#x27;우리 반&#x27;,
+  admin_pin_hash text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.attendance_records (
+  id uuid primary key default gen_random_uuid(),
+  class_code text not null references public.class_settings(class_code) on delete cascade,
+  student_id text not null,
+  student_name text not null,
+  status text not null default &#x27;present&#x27; check (status in (&#x27;present&#x27;, &#x27;late&#x27;, &#x27;absent&#x27;)),
+  note text,
+  attendance_date date not null default ((now() at time zone &#x27;Asia/Seoul&#x27;)::date),
+  checked_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (class_code, student_id, attendance_date)
+);
+
+-- 예시 반 설정입니다. class_code와 관리자 PIN을 원하는 값으로 바꾸세요.
+-- 기본 반 코드: demo-class
+-- 기본 관리자 PIN: 1234
+insert into public.class_settings (class_code, class_name, admin_pin_hash)
+values (&#x27;demo-class&#x27;, &#x27;데모 반&#x27;, encode(digest(&#x27;1234&#x27;, &#x27;sha256&#x27;), &#x27;hex&#x27;))
+on conflict (class_code) do nothing;
+
+alter table public.class_settings enable row level security;
+alter table public.attendance_records enable row level security;
+
+-- 직접 SELECT/INSERT 권한은 막고, 아래 RPC 함수만 사용합니다.
+drop policy if exists &quot;No direct class settings access&quot; on public.class_settings;
+drop policy if exists &quot;No direct attendance access&quot; on public.attendance_records;
+
+create or replace function public.check_admin_pin(p_class_code text, p_admin_pin text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.class_settings
+    where class_code = p_class_code
+      and admin_pin_hash = encode(digest(p_admin_pin, &#x27;sha256&#x27;), &#x27;hex&#x27;)
+  );
+$$;
+
+create or replace function public.student_check_in(
+  p_class_code text,
+  p_student_id text,
+  p_student_name text,
+  p_note text default &#x27;&#x27;
+)
+returns table (
+  id uuid,
+  class_code text,
+  student_id text,
+  student_name text,
+  status text,
+  note text,
+  attendance_date date,
+  checked_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.class_settings cs where cs.class_code = p_class_code) then
+    raise exception &#x27;존재하지 않는 반 코드입니다.&#x27;;
+  end if;
+
+  if length(trim(p_student_id)) &lt; 1 or length(trim(p_student_name)) &lt; 1 then
+    raise exception &#x27;학번과 이름은 필수입니다.&#x27;;
+  end if;
+
+  return query
+  insert into public.attendance_records as ar (
+    class_code,
+    student_id,
+    student_name,
+    status,
+    note,
+    attendance_date,
+    checked_at,
+    updated_at
+  )
+  values (
+    trim(p_class_code),
+    trim(p_student_id),
+    trim(p_student_name),
+    &#x27;present&#x27;,
+    nullif(trim(coalesce(p_note, &#x27;&#x27;)), &#x27;&#x27;),
+    (now() at time zone &#x27;Asia/Seoul&#x27;)::date,
+    now(),
+    now()
+  )
+  on conflict (class_code, student_id, attendance_date)
+  do update set
+    student_name = excluded.student_name,
+    status = &#x27;present&#x27;,
+    note = excluded.note,
+    checked_at = now(),
+    updated_at = now()
+  returning ar.id, ar.class_code, ar.student_id, ar.student_name, ar.status, ar.note, ar.attendance_date, ar.checked_at;
+end;
+$$;
+
+create or replace function public.teacher_get_attendance(
+  p_class_code text,
+  p_admin_pin text,
+  p_date date default ((now() at time zone &#x27;Asia/Seoul&#x27;)::date)
+)
+returns table (
+  id uuid,
+  student_id text,
+  student_name text,
+  status text,
+  note text,
+  attendance_date date,
+  checked_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_admin_pin(p_class_code, p_admin_pin) then
+    raise exception &#x27;관리자 PIN이 올바르지 않습니다.&#x27;;
+  end if;
+
+  return query
+  select ar.id, ar.student_id, ar.student_name, ar.status, ar.note, ar.attendance_date, ar.checked_at
+  from public.attendance_records ar
+  where ar.class_code = p_class_code
+    and ar.attendance_date = p_date
+  order by ar.student_id asc, ar.checked_at asc;
+end;
+$$;
+
+create or replace function public.teacher_update_status(
+  p_class_code text,
+  p_admin_pin text,
+  p_id uuid,
+  p_status text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_admin_pin(p_class_code, p_admin_pin) then
+    raise exception &#x27;관리자 PIN이 올바르지 않습니다.&#x27;;
+  end if;
+
+  if p_status not in (&#x27;present&#x27;, &#x27;late&#x27;, &#x27;absent&#x27;) then
+    raise exception &#x27;상태 값이 올바르지 않습니다.&#x27;;
+  end if;
+
+  update public.attendance_records
+  set status = p_status, updated_at = now()
+  where id = p_id and class_code = p_class_code;
+end;
+$$;
+
+create or replace function public.teacher_delete_record(
+  p_class_code text,
+  p_admin_pin text,
+  p_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_admin_pin(p_class_code, p_admin_pin) then
+    raise exception &#x27;관리자 PIN이 올바르지 않습니다.&#x27;;
+  end if;
+
+  delete from public.attendance_records
+  where id = p_id and class_code = p_class_code;
+end;
+$$;
+
+grant execute on function public.check_admin_pin(text, text) to anon;
+grant execute on function public.student_check_in(text, text, text, text) to anon;
+grant execute on function public.teacher_get_attendance(text, text, date) to anon;
+grant execute on function public.teacher_update_status(text, text, uuid, text) to anon;
+grant execute on function public.teacher_delete_record(text, text, uuid) to anon;
+</textarea>
+        <div id="copySqlMessage"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "school-attendance-config-v1";
+    let client = null;
+    let attendanceRows = [];
+    let vercelConfig = {};
+    let vercelConfigChecked = false;
+
+    function todayInSeoul() {
+      const now = new Date();
+      const seoul = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+      const yyyy = seoul.getFullYear();
+      const mm = String(seoul.getMonth() + 1).padStart(2, "0");
+      const dd = String(seoul.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    async function loadVercelConfig() {
+      try {
+        const response = await fetch("/api/config", { cache: "no-store" });
+        if (!response.ok) throw new Error("config api failed");
+        const data = await response.json();
+        if (data.supabaseUrl && data.supabaseAnonKey && data.classCode) {
+          vercelConfig = {
+            url: data.supabaseUrl,
+            anonKey: data.supabaseAnonKey,
+            classCode: data.classCode,
+            source: "vercel"
+          };
+        }
+      } catch {
+        vercelConfig = {};
+      } finally {
+        vercelConfigChecked = true;
+      }
+    }
+
+    function getLocalConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function getConfig() {
+      if (vercelConfig.url && vercelConfig.anonKey && vercelConfig.classCode) {
+        return vercelConfig;
+      }
+      return getLocalConfig();
+    }
+
+    function setMessage(targetId, text, type = "info") {
+      const el = document.getElementById(targetId);
+      if (!text) {
+        el.innerHTML = "";
+        return;
+      }
+      el.innerHTML = `<div class="message ${type}">${escapeHtml(text)}</div>`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function formatTime(isoString) {
+      if (!isoString) return "-";
+      return new Date(isoString).toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function initClient() {
+      const config = getConfig();
+      const localConfig = getLocalConfig();
+      const usingVercel = config.source === "vercel";
+      const hasConfig = !!(config.url && config.anonKey && config.classCode);
+
+      document.getElementById("currentConfig").textContent = hasConfig
+        ? `반 코드: ${config.classCode}${usingVercel ? " · Vercel 환경변수 사용 중" : " · 브라우저 임시 설정 사용 중"}`
+        : "Supabase 연결 정보를 입력해야 합니다.";
+
+      document.getElementById("studentSetupWarning").classList.toggle("hidden", hasConfig);
+      document.getElementById("adminSetupWarning").classList.toggle("hidden", hasConfig);
+      document.getElementById("checkinBtn").disabled = !hasConfig;
+
+      document.getElementById("supabaseUrl").value = usingVercel ? config.url : (localConfig.url || "");
+      document.getElementById("supabaseAnonKey").value = usingVercel ? config.anonKey : (localConfig.anonKey || "");
+      document.getElementById("classCode").value = usingVercel ? config.classCode : (localConfig.classCode || "");
+
+      ["supabaseUrl", "supabaseAnonKey", "classCode", "saveSettingsBtn", "resetSettingsBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = usingVercel;
+      });
+
+      const status = document.getElementById("vercelConfigStatus");
+      if (status) {
+        if (usingVercel) {
+          status.className = "message ok";
+          status.textContent = "Vercel 환경변수에서 설정을 불러왔습니다. 사이트 화면에서 따로 입력하지 않아도 됩니다.";
+        } else if (vercelConfigChecked) {
+          status.className = "setup-warning";
+          status.innerHTML = "Vercel 환경변수가 아직 없습니다. Vercel에 <code>SUPABASE_URL</code>, <code>SUPABASE_ANON_KEY</code>, <code>CLASS_CODE</code>를 추가하거나 아래에 임시로 입력하세요.";
+        } else {
+          status.className = "setup-warning";
+          status.textContent = "Vercel 환경변수를 확인하는 중입니다.";
+        }
+      }
+
+      if (hasConfig && window.supabase) {
+        client = window.supabase.createClient(config.url, config.anonKey);
+      } else {
+        client = null;
+      }
+    }
+
+    function showTab(name) {
+      ["student", "admin", "settings"].forEach(id => {
+        document.getElementById(id).classList.toggle("hidden", id !== name);
+        document.getElementById(`tab-${id}`).classList.toggle("active", id === name);
+      });
+    }
+
+    function saveSettings() {
+      const url = document.getElementById("supabaseUrl").value.trim();
+      const anonKey = document.getElementById("supabaseAnonKey").value.trim();
+      const classCode = document.getElementById("classCode").value.trim();
+
+      if (!url || !anonKey || !classCode) {
+        setMessage("settingsMessage", "Supabase URL, anon key, 반 코드를 모두 입력하세요.", "err");
+        return;
+      }
+      if (!url.startsWith("https://") || !url.includes(".supabase.co")) {
+        setMessage("settingsMessage", "Supabase URL 형식이 올바른지 확인하세요.", "err");
+        return;
+      }
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ url, anonKey, classCode }));
+      initClient();
+      setMessage("settingsMessage", "설정이 저장되었습니다.", "ok");
+    }
+
+    function resetSettings() {
+      localStorage.removeItem(STORAGE_KEY);
+      initClient();
+      setMessage("settingsMessage", "설정을 삭제했습니다.", "info");
+    }
+
+    function clearStudentForm() {
+      document.getElementById("studentId").value = "";
+      document.getElementById("studentName").value = "";
+      document.getElementById("studentNote").value = "";
+      setMessage("studentMessage", "", "info");
+    }
+
+    async function checkIn() {
+      const config = getConfig();
+      const studentId = document.getElementById("studentId").value.trim();
+      const studentName = document.getElementById("studentName").value.trim();
+      const note = document.getElementById("studentNote").value;
+
+      if (!client) {
+        setMessage("studentMessage", "먼저 Supabase 설정을 완료하세요.", "err");
+        showTab("settings");
+        return;
+      }
+      if (!studentId || !studentName) {
+        setMessage("studentMessage", "학번과 이름을 모두 입력하세요.", "err");
+        return;
+      }
+
+      const btn = document.getElementById("checkinBtn");
+      btn.disabled = true;
+      btn.textContent = "저장 중...";
+
+      const { data, error } = await client.rpc("student_check_in", {
+        p_class_code: config.classCode,
+        p_student_id: studentId,
+        p_student_name: studentName,
+        p_note: note
+      });
+
+      btn.disabled = false;
+      btn.textContent = "출석 체크";
+
+      if (error) {
+        setMessage("studentMessage", `출석 저장 실패: ${error.message}`, "err");
+        return;
+      }
+
+      const record = Array.isArray(data) ? data[0] : data;
+      const timeText = record?.checked_at ? formatTime(record.checked_at) : "방금";
+      setMessage("studentMessage", `${studentName} 학생 출석이 저장되었습니다. 저장 시각: ${timeText}`, "ok");
+    }
+
+    async function loadAttendance() {
+      const config = getConfig();
+      const pin = document.getElementById("adminPin").value.trim();
+      const date = document.getElementById("attendanceDate").value || todayInSeoul();
+
+      if (!client) {
+        setMessage("adminMessage", "먼저 Supabase 설정을 완료하세요.", "err");
+        showTab("settings");
+        return;
+      }
+      if (!pin) {
+        setMessage("adminMessage", "관리자 PIN을 입력하세요.", "err");
+        return;
+      }
+
+      setMessage("adminMessage", "출석 기록을 불러오는 중입니다...", "info");
+
+      const { data, error } = await client.rpc("teacher_get_attendance", {
+        p_class_code: config.classCode,
+        p_admin_pin: pin,
+        p_date: date
+      });
+
+      if (error) {
+        attendanceRows = [];
+        renderAttendance();
+        setMessage("adminMessage", `조회 실패: ${error.message}`, "err");
+        return;
+      }
+
+      attendanceRows = data || [];
+      renderAttendance();
+      setMessage("adminMessage", `${date} 출석 기록 ${attendanceRows.length}건을 불러왔습니다.`, "ok");
+    }
+
+    function renderAttendance() {
+      const tbody = document.getElementById("attendanceBody");
+      if (!attendanceRows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="muted">조회된 출석 기록이 없습니다.</td></tr>`;
+      } else {
+        tbody.innerHTML = attendanceRows.map((row, index) => {
+          const statusClass = row.status === "late" ? "late" : row.status === "absent" ? "absent" : "present";
+          const statusText = row.status === "late" ? "지각" : row.status === "absent" ? "결석" : "출석";
+          return `
+            <tr>
+              <td>${index + 1}</td>
+              <td>${escapeHtml(row.student_id)}</td>
+              <td><b>${escapeHtml(row.student_name)}</b></td>
+              <td><span class="status-pill ${statusClass}">${statusText}</span></td>
+              <td>${formatTime(row.checked_at)}</td>
+              <td>${escapeHtml(row.note || "-")}</td>
+              <td>
+                <button class="ghost" onclick="changeStatus('${row.id}', 'present')">출석</button>
+                <button class="ghost" onclick="changeStatus('${row.id}', 'late')">지각</button>
+                <button class="danger" onclick="deleteRecord('${row.id}')">삭제</button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("totalCount").textContent = attendanceRows.length;
+      document.getElementById("presentCount").textContent = attendanceRows.filter(r => r.status === "present").length;
+      document.getElementById("lateCount").textContent = attendanceRows.filter(r => r.status === "late").length;
+    }
+
+    async function changeStatus(id, status) {
+      const config = getConfig();
+      const pin = document.getElementById("adminPin").value.trim();
+      if (!pin) {
+        setMessage("adminMessage", "관리자 PIN을 입력하세요.", "err");
+        return;
+      }
+
+      const { error } = await client.rpc("teacher_update_status", {
+        p_class_code: config.classCode,
+        p_admin_pin: pin,
+        p_id: id,
+        p_status: status
+      });
+
+      if (error) {
+        setMessage("adminMessage", `상태 변경 실패: ${error.message}`, "err");
+        return;
+      }
+      await loadAttendance();
+    }
+
+    async function deleteRecord(id) {
+      if (!confirm("이 출석 기록을 삭제할까요?")) return;
+      const config = getConfig();
+      const pin = document.getElementById("adminPin").value.trim();
+      if (!pin) {
+        setMessage("adminMessage", "관리자 PIN을 입력하세요.", "err");
+        return;
+      }
+
+      const { error } = await client.rpc("teacher_delete_record", {
+        p_class_code: config.classCode,
+        p_admin_pin: pin,
+        p_id: id
+      });
+
+      if (error) {
+        setMessage("adminMessage", `삭제 실패: ${error.message}`, "err");
+        return;
+      }
+      await loadAttendance();
+    }
+
+    function exportCSV() {
+      if (!attendanceRows.length) {
+        setMessage("adminMessage", "저장할 출석 기록이 없습니다.", "err");
+        return;
+      }
+      const headers = ["번호", "학번", "이름", "상태", "출석시각", "비고"];
+      const lines = attendanceRows.map((row, index) => [
+        index + 1,
+        row.student_id,
+        row.student_name,
+        row.status === "late" ? "지각" : row.status === "absent" ? "결석" : "출석",
+        formatTime(row.checked_at),
+        row.note || ""
+      ]);
+
+      const csv = [headers, ...lines]
+        .map(cols => cols.map(v => `"${String(v).replaceAll('"', '""')}"`).join(","))
+        .join("\n");
+
+      const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `attendance-${document.getElementById("attendanceDate").value || todayInSeoul()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function copySetupSql() {
+      const sql = document.getElementById("setupSql").value;
+      try {
+        await navigator.clipboard.writeText(sql);
+        setMessage("copySqlMessage", "SQL을 복사했습니다. Supabase SQL Editor에 붙여넣어 실행하세요.", "ok");
+      } catch {
+        document.getElementById("setupSql").select();
+        setMessage("copySqlMessage", "복사가 막혔습니다. SQL 상자를 직접 선택해서 복사하세요.", "info");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      document.getElementById("attendanceDate").value = todayInSeoul();
+      await loadVercelConfig();
+      initClient();
+    });
+  </script>
+</body>
+</html>
